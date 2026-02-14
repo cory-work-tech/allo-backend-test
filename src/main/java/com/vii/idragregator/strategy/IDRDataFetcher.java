@@ -6,5 +6,4 @@ package com.vii.idragregator.strategy;
  */
 public interface IDRDataFetcher {
     Object fetch();
-    String getResourceType();
 }

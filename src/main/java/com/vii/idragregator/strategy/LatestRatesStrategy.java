@@ -1,5 +1,6 @@
 package com.vii.idragregator.strategy;
 
+import com.vii.idragregator.dto.LatestRateDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,32 +25,24 @@ public class LatestRatesStrategy implements IDRDataFetcher{
 
     @Override
     public Object fetch() {
-        Map<String, Object> response = webClient.get()
+        log.info("Fetching latest rates from external API");
+        LatestRateDTO dto = webClient.get()
                 .uri("/latest?base=IDR")
                 .retrieve()
-                .bodyToMono(Map.class)
+                .bodyToMono(LatestRateDTO.class)
                 .block();
 
-        double spreadFactor = calculateSpreadFactor(githubUsername);
+        if (dto != null && dto.getRates() != null && dto.getRates().containsKey("USD")) {
+            double rateUsd = dto.getRates().get("USD");
+            // Dynamic Spread Calculation
+            int asciiSum = githubUsername.chars().sum();
+            double spreadFactor = (asciiSum % 1000) / 100000.0;
 
-        Map<String, Double> rates = (Map<String, Double>) response.get("rates");
-        double rateUsd = rates.get("USD");
-
-        double buySpreadIdr = (1 / rateUsd) * (1 + spreadFactor);
-
-        response.put("USD_BuySpread_IDR", buySpreadIdr);
-        response.put("spread_factor_used", spreadFactor);
-
-        return response;
+            double buySpreadIdr = (1 / rateUsd) * (1 + spreadFactor);
+            dto.setUsd_buySpread_idr(buySpreadIdr);
+            log.info("Spread calculation completed for user: {} with factor: {}", githubUsername, spreadFactor);
+        }
+        return dto;
     }
 
-    private double calculateSpreadFactor(String username) {
-        int sum = username.toLowerCase().chars().sum();
-        return (sum % 1000) / 100000.0;
-    }
-
-    @Override
-    public String getResourceType() {
-        return "latest_idr_rates";
-    }
 }
